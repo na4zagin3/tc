@@ -1419,10 +1419,10 @@ Type \\[tcode-mode-help] for more detail."
 				       (with-current-buffer buf
 					 (buffer-string))))))
     (with-output-to-temp-buffer tcode-help-buffer-name
-      (when previous-contents
-	(princ previous-contents)
-	(princ "\n"))
-      (princ (with-current-buffer buffer (buffer-string))))
+      (with-current-buffer standard-output
+	(when previous-contents
+	  (insert previous-contents "\n"))
+	(insert-buffer-substring buffer)))
     (if (fboundp 'help-mode)
 	(with-current-buffer (get-buffer tcode-help-buffer-name)
 	  (help-mode))))

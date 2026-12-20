@@ -485,21 +485,20 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
 		      (list (list 4th tcode-help-forth-stroke "4")))))
     draw-data))
 
-(defun tcode-help-stroke (loc ch)
-  "subroutine of `tcode-draw-stroke-for-char'."
-  (forward-line (- (1+ (car loc)) (line-number-at-pos)))
-  (move-to-column (+ (* 2 (cdr loc)) (if (>= (cdr loc) 6) 0 -2)))
-  (tcode-delete-char (if (= (char-width (tcode-following-char)) 2) 
-			 1 
-		       2))
-  (insert ch))
-
 (defun tcode-get-key-location (address)
   (cons (/ address 10) (1+ (% address 10))))
 
 (defun tcode-key-to-help-string (key)
   (let ((c (tcode-key-to-char key)))
     (if (= c 32) "SPC" (char-to-string c))))
+
+(defun tcode-help-key-width (marker graphical)
+  "Return the number of columns needed to fit MARKER.
+When GRAPHICAL is non-nil, also account for the glyph's pixel width."
+  (max (string-width marker)
+       (if (and graphical (fboundp 'string-pixel-width))
+	   (ceiling (string-pixel-width marker) (frame-char-width))
+	 0)))
 
 (defun tcode-draw-stroke-for-char (stroke)
   "STROKE の打ち方を表す図を描く。"
@@ -520,25 +519,52 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
 		  (tcode-help-another-double-stroke
 		   (or (nth 8 (car data)) tcode-help-another-double-stroke)))
 	      (tcode-make-drawing-data (cdr data)))))
-	(i 0))
-    (insert "\
-                      \n\
-・・・・      ・・・・
-・・・・      ・・・・
-・・・・      ・・・・")
+	(markers (make-vector 40 nil))
+	(legends (make-vector 2 ""))
+	(graphical (and (fboundp 'display-graphic-p) (display-graphic-p)))
+	(cell-width (max 2 (tcode-help-key-width "・" graphical)))
+	(i 0)
+	(row 0))
     (while draw-data
       (let* ((datum (car draw-data))
-	     (addr (car datum))
-	     (char (car (cdr datum)))
-	     (str (car (cdr (cdr datum)))))
-	(if (and (<= 0 addr) (< addr 40))
-	    (tcode-help-stroke (tcode-get-key-location addr) char)
-	  (setq char (tcode-key-to-help-string addr)))
-	(forward-line (- (if (= (mod i 2) 0) 3 4) (line-number-at-pos)))
-	(end-of-line)
-	(insert "     " char "…第" str "打鍵")
+	     (address (car datum))
+	     (marker (cadr datum))
+	     (legend-row (% i 2)))
+	(when (integerp marker)
+	  (setq marker (char-to-string marker)))
+	(if (and (<= 0 address) (< address 40))
+	    (progn
+	      (aset markers address marker)
+	      (setq cell-width (max cell-width
+				    (tcode-help-key-width marker graphical))))
+	  (setq marker (tcode-key-to-help-string address)))
+	(aset legends legend-row
+	      (concat (aref legends legend-row)
+		      "     " marker "…第" (nth 2 datum) "打鍵"))
 	(setq i (1+ i)
-	      draw-data (cdr draw-data))))))
+	      draw-data (cdr draw-data))))
+    (while (< row 4)
+      (unless (= row 0)
+	(insert "\n"))
+      (let ((key 0)
+	    (column 0))
+	(while (< key 10)
+	  (let* ((marker (or (aref markers (+ (* row 10) key))
+			     (if (or (= row 0) (= key 4) (= key 5)) "" "・")))
+		 (gap (if (= key 4) 2 0))
+		 ;; Leave a space for the display property even in a full cell.
+		 (padding (make-string (+ (- cell-width (string-width marker))
+					  gap (if graphical 1 0))
+				       ?\s)))
+	    (setq column (+ column cell-width gap))
+	    (insert marker
+		    (if graphical
+			(propertize padding 'display (list 'space :align-to column))
+		      padding)))
+	  (setq key (1+ key))))
+      (when (>= row 2)
+	(insert (aref legends (- row 2))))
+      (setq row (1+ row)))))
 
 ;;;###autoload
 (defun tcode-display-key-for-char (ch &optional not-display)
