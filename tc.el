@@ -1364,38 +1364,58 @@ Type \\[tcode-mode-help] for more detail."
 	  non-verbose-message)
       (message (if tcode-verbose-message message non-verbose-message))))
 
+(defun tcode-help-key-width (label graphical)
+  "Return the number of columns needed to fit LABEL.
+When GRAPHICAL is non-nil, also account for its pixel width."
+  (max (string-width label)
+       (if (and graphical (fboundp 'string-pixel-width))
+	   (ceiling (string-pixel-width label) (frame-char-width))
+	 0)))
+
+(defun tcode-help-insert-cell (label width end graphical &optional align-right)
+  "Insert LABEL in a cell WIDTH columns wide ending at column END.
+Use a display spacer when GRAPHICAL is non-nil.  ALIGN-RIGHT places
+LABEL against the right edge of the cell."
+  (let* ((label-width (string-width label))
+	 ;; Leave a space for the display property even in a full cell.
+	 (padding (make-string (+ (- width label-width) (if graphical 1 0)) ?\s)))
+    (when graphical
+      (let ((target (cond ((not align-right) end)
+			  ((fboundp 'string-pixel-width)
+			   (list '- end (list (string-pixel-width label))))
+			  (t (- end label-width)))))
+	(setq padding (propertize padding 'display (list 'space :align-to target)))))
+    (if align-right
+	(insert padding label)
+      (insert label padding))))
+
 (defun tcode-draw-table (table page whole-page)
   "一覧表を TABLE に基づき描く。表示はしない。"
   (let ((buf (get-buffer-create " *tcode: table*"))
         (sep0 [" " " " " " " " "  " "  " "  " " " " " " " ""])
         (sep1 ["[" " " " " " " "] " "  " " [" " " " " " " "]"])
-        (none-str "-"))
+        (graphical (display-graphic-p))
+	(widths (make-vector 10 4)))
     (with-current-buffer buf
       (erase-buffer)
-      (let ((fv (make-vector 10 nil))
-	    (i 0)
-	    (offset 0))
-        (while (< i 10)
-          (aset fv i (format "%%%s%ds"
-                             (if (>= i 5)
-				 ""
-			       "-")
-                             (apply 'max 4
-                                    (mapcar
-                                     (lambda (x)
-                                       (string-width
-                                        (or (aref table (+ x i)) none-str)))
-                                     '(0 10 20 30)))))
-          (setq i (1+ i)))
-        (while (< offset 40)
-          (setq i 0)
-          (while (< i 10)
-            (insert (aref (if (= offset 0) sep0 sep1) i)
-                    (format (aref fv i) (or (aref table (+ offset i))
-                                            none-str)))
-            (setq i (1+ i)))
-          (insert (aref (if (= offset 0) sep0 sep1) 10) "\n")
-          (setq offset (+ offset 10))))
+      (dotimes (key 40)
+	(let ((column (% key 10))
+	      (label (or (aref table key) "-")))
+	  (aset widths column
+		(max (aref widths column) (tcode-help-key-width label graphical)))))
+      (dotimes (row 4)
+	(let ((separators (if (zerop row) sep0 sep1))
+	      (end 0))
+	  (dotimes (column 10)
+	    (let* ((separator (aref separators column))
+		   (gap (length separator))
+		   (width (aref widths column))
+		   (label (or (aref table (+ (* row 10) column)) "-")))
+	      (setq end (+ end gap))
+	      (tcode-help-insert-cell separator gap end graphical)
+	      (setq end (+ end width))
+	      (tcode-help-insert-cell label width end graphical (>= column 5))))
+	  (insert (aref separators 10) "\n")))
       (unless (= whole-page 1)
         (backward-char 1)
         (insert (format "     (%d/%d)" page whole-page))))

@@ -67,6 +67,7 @@
 ;;      インの表示が [TC] から、[TCひ][TCカ] のようにカタカナモードの
 ;;      状態を表示するように切り換わる。
 
+(require 'cl-lib)
 (require 'ert)
 (require 'tctest-play)
 
@@ -158,6 +159,26 @@
   "後置交ぜ書き変換ができる。"
   (should-not (tctest-cmp "[IMON] か手 [POSTMAZE] RET"
     :expect "歌手<!>")))
+
+(ert-deftest tctest-candidate-table-cell-alignment ()
+  "候補の文字幅が違っても候補表のセルを整列する。"
+  (require 'tc-mazegaki)
+  (let* ((tcode-mazegaki-stroke-priority-list '(10 11 16 21 26))
+	 (table (tcode-mazegaki-make-candidate-table '("藍" "曖" "相" "哀" "x"))))
+    (cl-letf (((symbol-function 'display-graphic-p) (lambda (&optional _) t))
+	      ((symbol-function 'frame-char-width) (lambda (&optional _) 1))
+	      ((symbol-function 'string-pixel-width)
+	       (lambda (label) (if (equal label "藍") 6 (string-width label)))))
+      (with-current-buffer (tcode-draw-table table 1 1)
+	(goto-char (point-min))
+	(search-forward "藍")
+	(should (equal (get-text-property (point) 'display) '(space :align-to 7)))
+	(search-forward "相")
+	(should (equal (get-text-property (- (point) 2) 'display)
+		       '(space :align-to (- 40 (2)))))
+	(search-forward "x")
+	(should (equal (get-text-property (- (point) 2) 'display)
+		       '(space :align-to (- 40 (1)))))))))
 
 (ert-deftest tctest-postfix-bushu ()
   "後置部首変換ができる。"

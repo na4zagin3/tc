@@ -492,14 +492,6 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
   (let ((c (tcode-key-to-char key)))
     (if (= c 32) "SPC" (char-to-string c))))
 
-(defun tcode-help-key-width (marker graphical)
-  "Return the number of columns needed to fit MARKER.
-When GRAPHICAL is non-nil, also account for the glyph's pixel width."
-  (max (string-width marker)
-       (if (and graphical (fboundp 'string-pixel-width))
-	   (ceiling (string-pixel-width marker) (frame-char-width))
-	 0)))
-
 (defun tcode-draw-stroke-for-char (stroke)
   "STROKE の打ち方を表す図を描く。"
   (let* ((data (tcode-stroke-prefix-match stroke))
@@ -521,7 +513,7 @@ When GRAPHICAL is non-nil, also account for the glyph's pixel width."
 	      (tcode-make-drawing-data (cdr data)))))
 	(markers (make-vector 40 nil))
 	(legends (make-vector 2 ""))
-	(graphical (and (fboundp 'display-graphic-p) (display-graphic-p)))
+	(graphical (display-graphic-p))
 	(cell-width (max 2 (tcode-help-key-width "・" graphical)))
 	(i 0)
 	(row 0))
@@ -549,18 +541,11 @@ When GRAPHICAL is non-nil, also account for the glyph's pixel width."
       (let ((key 0)
 	    (column 0))
 	(while (< key 10)
-	  (let* ((marker (or (aref markers (+ (* row 10) key))
-			     (if (or (= row 0) (= key 4) (= key 5)) "" "・")))
-		 (gap (if (= key 4) 2 0))
-		 ;; Leave a space for the display property even in a full cell.
-		 (padding (make-string (+ (- cell-width (string-width marker))
-					  gap (if graphical 1 0))
-				       ?\s)))
-	    (setq column (+ column cell-width gap))
-	    (insert marker
-		    (if graphical
-			(propertize padding 'display (list 'space :align-to column))
-		      padding)))
+	  (let ((marker (or (aref markers (+ (* row 10) key))
+			    (if (or (= row 0) (= key 4) (= key 5)) "" "・")))
+		(width (+ cell-width (if (= key 4) 2 0))))
+	    (setq column (+ column width))
+	    (tcode-help-insert-cell marker width column graphical))
 	  (setq key (1+ key))))
       (when (>= row 2)
 	(insert (aref legends (- row 2))))
