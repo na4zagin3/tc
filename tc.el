@@ -1372,22 +1372,28 @@ When GRAPHICAL is non-nil, also account for its pixel width."
 	   (ceiling (string-pixel-width label) (frame-char-width))
 	 0)))
 
-(defun tcode-help-insert-cell (label width end graphical &optional align-right)
-  "Insert LABEL in a cell WIDTH columns wide ending at column END.
-Use a display spacer when GRAPHICAL is non-nil.  ALIGN-RIGHT places
-LABEL against the right edge of the cell."
-  (let* ((label-width (string-width label))
-	 ;; Leave a space for the display property even in a full cell.
-	 (padding (make-string (+ (- width label-width) (if graphical 1 0)) ?\s)))
-    (when graphical
-      (let ((target (cond ((not align-right) end)
-			  ((fboundp 'string-pixel-width)
-			   (list '- end (list (string-pixel-width label))))
-			  (t (- end label-width)))))
-	(setq padding (propertize padding 'display (list 'space :align-to target)))))
-    (if align-right
-	(insert padding label)
-      (insert label padding))))
+(defun tcode-help-insert-space (width target graphical)
+  "Insert WIDTH columns of padding, stretching to TARGET if GRAPHICAL."
+  ;; Even zero-width padding needs a character to carry its display property.
+  (let ((padding (make-string (+ width (if graphical 1 0)) ?\s)))
+    (insert (if graphical
+		(propertize padding 'display (list 'space :align-to target))
+	      padding))))
+
+(defun tcode-help-insert-cell (label width end graphical)
+  "Center LABEL in a cell WIDTH columns wide ending at column END.
+Use pixel widths when available and GRAPHICAL is non-nil."
+  (let* ((padding (- width (string-width label)))
+	 (left (/ padding 2))
+	 (start (- end width))
+	 (target (if (and graphical (fboundp 'string-pixel-width))
+		     (let ((pixels (- (* width (frame-char-width))
+				      (string-pixel-width label))))
+		       (list '+ start (list (/ pixels 2))))
+		   (+ start left))))
+    (tcode-help-insert-space left target graphical)
+    (insert label)
+    (tcode-help-insert-space (- padding left) end graphical)))
 
 (defun tcode-draw-table (table page whole-page)
   "一覧表を TABLE に基づき描く。表示はしない。"
@@ -1412,9 +1418,10 @@ LABEL against the right edge of the cell."
 		   (width (aref widths column))
 		   (label (or (aref table (+ (* row 10) column)) "-")))
 	      (setq end (+ end gap))
-	      (tcode-help-insert-cell separator gap end graphical)
+	      (insert separator)
+	      (tcode-help-insert-space 0 end graphical)
 	      (setq end (+ end width))
-	      (tcode-help-insert-cell label width end graphical (>= column 5))))
+	      (tcode-help-insert-cell label width end graphical)))
 	  (insert (aref separators 10) "\n")))
       (unless (= whole-page 1)
         (backward-char 1)
