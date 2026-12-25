@@ -511,7 +511,9 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
 		  (tcode-help-another-double-stroke
 		   (or (nth 8 (car data)) tcode-help-another-double-stroke)))
 	      (tcode-make-drawing-data (cdr data)))))
-	(markers (make-vector 40 nil))
+	(unmarked-row ["・" "・" "・" "・" ""  "" "・" "・" "・" "・"])
+	(labels (vconcat (make-vector 10 "")
+			 unmarked-row unmarked-row unmarked-row))
 	(legends (make-vector 2 ""))
 	(separators [nil nil nil nil nil 2 nil nil nil nil ""])
 	(graphical (display-graphic-p))
@@ -526,7 +528,7 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
 	  (setq marker (char-to-string marker)))
 	(if (and (<= 0 address) (< address 40))
 	    (progn
-	      (aset markers address marker)
+	      (aset labels address marker)
 	      (setq cell-width (max cell-width
 				    (tcode-help-key-width marker graphical))))
 	  (setq marker (tcode-key-to-help-string address)))
@@ -539,12 +541,9 @@ FOR-HELPがnilでない場合は、直接入力できる字に分解する。"
       (dotimes (row 4)
 	(unless (zerop row)
 	  (insert "\n"))
-	(let* ((start (* row 10))
-	       (labels (substring markers start (+ start 10))))
-	  (dotimes (key 10)
-	    (unless (aref labels key)
-	      (aset labels key (if (or (zerop row) (= key 4) (= key 5)) "" "・"))))
-	  (tcode-help-insert-grid-row labels widths separators graphical))
+	(let ((start (* row 10)))
+	  (tcode-help-insert-grid-row (substring labels start (+ start 10))
+				      widths separators graphical))
 	(when (>= row 2)
 	  (insert (aref legends (- row 2))))))))
 
