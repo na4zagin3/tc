@@ -1395,34 +1395,50 @@ Use pixel widths when available and GRAPHICAL is non-nil."
     (insert label)
     (tcode-help-insert-space (- padding left) end graphical)))
 
+(defun tcode-help-insert-grid-row (labels widths separators graphical)
+  "Insert a centered keyboard row at the start of a line.
+LABELS and WIDTHS are vectors with one entry per key.  SEPARATORS
+specifies a literal string, a gap in columns, or nil before each
+cell, followed by literal text after the last cell.
+Use display spacers when GRAPHICAL is non-nil."
+  (let ((end 0))
+    (dotimes (column (length labels))
+      (let ((separator (aref separators column))
+	    (width (aref widths column)))
+	(cond ((integerp separator)
+	       (setq end (+ end separator))
+	       (tcode-help-insert-space separator end graphical))
+	      (separator
+	       (setq end (+ end (string-width separator)))
+	       (insert separator)
+	       (tcode-help-insert-space 0 end graphical)))
+	(setq end (+ end width))
+	(tcode-help-insert-cell (aref labels column) width end graphical)))
+    (insert (aref separators (length labels)))))
+
 (defun tcode-draw-table (table page whole-page)
   "一覧表を TABLE に基づき描く。表示はしない。"
   (let ((buf (get-buffer-create " *tcode: table*"))
-        (sep0 [" " " " " " " " "  " "  " "  " " " " " " " ""])
-        (sep1 ["[" " " " " " " "] " "  " " [" " " " " " " "]"])
+        (top-separators [" " " " " " " " "  " "  " "  " " " " " " " ""])
+        (body-separators ["[" " " " " " " "] " "  " " [" " " " " " " "]"])
         (graphical (display-graphic-p))
+	(labels (make-vector 40 nil))
 	(widths (make-vector 10 4)))
     (with-current-buffer buf
       (erase-buffer)
       (dotimes (key 40)
 	(let ((column (% key 10))
 	      (label (or (aref table key) "-")))
+	  (aset labels key label)
 	  (aset widths column
 		(max (aref widths column) (tcode-help-key-width label graphical)))))
       (dotimes (row 4)
-	(let ((separators (if (zerop row) sep0 sep1))
-	      (end 0))
-	  (dotimes (column 10)
-	    (let* ((separator (aref separators column))
-		   (gap (length separator))
-		   (width (aref widths column))
-		   (label (or (aref table (+ (* row 10) column)) "-")))
-	      (setq end (+ end gap))
-	      (insert separator)
-	      (tcode-help-insert-space 0 end graphical)
-	      (setq end (+ end width))
-	      (tcode-help-insert-cell label width end graphical)))
-	  (insert (aref separators 10) "\n")))
+	(let ((start (* row 10)))
+	  (tcode-help-insert-grid-row (substring labels start (+ start 10))
+				      widths
+				      (if (zerop row) top-separators body-separators)
+				      graphical))
+	(insert "\n"))
       (unless (= whole-page 1)
         (backward-char 1)
         (insert (format "     (%d/%d)" page whole-page))))
